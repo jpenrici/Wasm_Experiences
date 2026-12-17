@@ -1,8 +1,7 @@
-# Configures and builds one experiment with one toolchain. Each (experiment,
-# toolchain) pair owns a CMake build tree: build/<toolchain>/<experiment>.
-
 package WasmLab::Build;
 
+# Configures and builds one experiment with one toolchain. Each (experiment,
+# toolchain) pair owns a CMake build tree: build/<toolchain>/<experiment>.
 use v5.36;
 use File::Path qw(make_path);
 use File::Spec;

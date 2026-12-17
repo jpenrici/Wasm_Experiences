@@ -1,5 +1,4 @@
 cmake_minimum_required(VERSION 3.20)
-
 project(HelloWorld LANGUAGES CXX)
 
 # Shared lab helpers (C++ standard, warnings, Emscripten link flags).

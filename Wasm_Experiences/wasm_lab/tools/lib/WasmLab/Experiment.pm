@@ -1,3 +1,5 @@
+package WasmLab::Experiment;
+
 # An experiment is any directory under the lab root holding an "experiment.conf"
 # manifest: "key = value" lines, with "#" comment lines.
 #
@@ -6,26 +8,27 @@
 #   description   one-line summary shown by "list"
 #   targets       native, wasm                 (default: both)
 #   skip          toolchains to skip, e.g. "clang"
+#   requires      C++ library features the code needs, e.g. "format, print";
+#                 toolchains that cannot compile them are skipped automatically
+#                 (known features: see WasmLab::Check)
 #   cxx_standard  overrides the lab-wide C++ standard
 #   executable    output file name             (default: name)
 #   compare       yes|no                       (default: yes)
 #   env_prefix    lines starting with it are ignored when comparing (default: [env])
 #   timeout       seconds allowed per run      (default: 30)
-
-package WasmLab::Experiment;
-
 use v5.36;
 use File::Basename qw(dirname);
 use File::Find     ();
 use File::Spec;
+use WasmLab::Check;
 use WasmLab::Util qw(read_file);
 
 my %KNOWN_KEYS = map { $_ => 1 }
-  qw(name description targets skip cxx_standard executable compare env_prefix timeout);
+  qw(name description targets skip requires cxx_standard executable compare env_prefix timeout);
 my %KNOWN_TARGETS = ( native => 1, wasm => 1 );
 
 for my $field (
-    qw(name dir relpath description targets skip cxx_standard executable env_prefix timeout compare)
+    qw(name dir relpath description targets skip requires cxx_standard executable env_prefix timeout compare)
   )
 {
     no strict 'refs';
@@ -66,6 +69,13 @@ sub from_manifest ( $class, $manifest_path, $lab_root ) {
           unless $KNOWN_TARGETS{$target};
     }
 
+    my @requires = map { lc } split_list( $data{requires} );
+    for my $feature (@requires) {
+        next if WasmLab::Check::is_known_feature($feature);
+        die "$manifest_path: unknown feature '$feature' in 'requires' (known: "
+          . join( ', ', WasmLab::Check::known_features() ) . ")\n";
+    }
+
     my $directory = dirname($manifest_path);
     return bless {
         name         => $name,
@@ -74,6 +84,7 @@ sub from_manifest ( $class, $manifest_path, $lab_root ) {
         description  => $data{description} // '',
         targets      => \@targets,
         skip         => [ split_list( $data{skip} ) ],
+        requires     => \@requires,
         cxx_standard => $data{cxx_standard},
         executable   => $data{executable} // $name,
         env_prefix   => $data{env_prefix} // '[env]',
@@ -126,6 +137,10 @@ sub select_experiments ( $class, $all, @selectors ) {
               || lc( $_->relpath ) eq $path
               || index( lc( $_->relpath ), "$path/" ) == 0
         } @$all;
+
+        # Fallback: an unambiguous name prefix, e.g. "Sample_01".
+        @hits = grep { index( lc( $_->name ), lc($selector) ) == 0 } @$all
+          unless @hits;
         die "no experiment matches '$selector' (try: ./run.pl list)\n"
           unless @hits;
         for my $hit (@hits) {

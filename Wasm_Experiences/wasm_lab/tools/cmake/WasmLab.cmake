@@ -14,9 +14,7 @@ set(WASM_LAB_TOOLCHAIN
     "unknown"
     CACHE STRING "Toolchain id passed by run.pl")
 
-#[[
-# wasm_lab_add_experiment(<name> SOURCES <files...> [LIBRARIES <libs...>] [DEFINITIONS <defs...>])
-#]]
+#[[ wasm_lab_add_experiment(<name> SOURCES <files...> [LIBRARIES <libs...>] [DEFINITIONS <defs...>]) ]]
 function(wasm_lab_add_experiment name)
   cmake_parse_arguments(PARSE_ARGV 1 ARG "" "" "SOURCES;LIBRARIES;DEFINITIONS")
   if(NOT ARG_SOURCES)

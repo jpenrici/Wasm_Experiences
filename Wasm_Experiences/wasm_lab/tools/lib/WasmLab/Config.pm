@@ -1,16 +1,17 @@
-# Lab-wide settings, paths and the toolchain registry.
-
 package WasmLab::Config;
 
+# Lab-wide settings, paths and the toolchain registry.
 use v5.36;
 use Cwd            qw(abs_path);
 use File::Basename qw(dirname);
+use File::Path     qw(make_path);
 use File::Spec;
-use WasmLab::Util qw(which run_command first_line);
+use WasmLab::Util qw(which run_command first_line write_file);
 
-my @TOOLCHAIN_ORDER = qw(gcc clang emscripten);
+my @TOOLCHAIN_ORDER = qw(gcc clang clang-libcxx emscripten);
 
 # "target" links a toolchain to the "targets" key of experiment manifests.
+# "probe_flags" are extra compiler flags used when probing C++ library features.
 my %TOOLCHAINS = (
     gcc => {
         target       => 'native',
@@ -23,6 +24,13 @@ my %TOOLCHAINS = (
         cmake_file   => 'native-clang.cmake',
         tools        => [qw(clang clang++)],
         version_tool => 'clang++',
+    },
+    'clang-libcxx' => {
+        target       => 'native',
+        cmake_file   => 'native-clang-libcxx.cmake',
+        tools        => [qw(clang clang++)],
+        version_tool => 'clang++',
+        probe_flags  => ['-stdlib=libc++'],
     },
     emscripten => {
         target       => 'wasm',
@@ -48,6 +56,10 @@ sub tools_dir ($self) { return File::Spec->catdir( $self->{root},    'tools' ) }
 sub web_dir   ($self) { return File::Spec->catdir( $self->tools_dir, 'web' ) }
 sub build_root ($self) { return File::Spec->catdir( $self->{root}, 'build' ) }
 
+sub probe_dir ($self) {
+    return File::Spec->catdir( $self->build_root, '.probe' );
+}
+
 sub toolchain_names ($self) { return @TOOLCHAIN_ORDER }
 
 sub toolchain ( $self, $name ) {
@@ -68,11 +80,31 @@ sub toolchain_problems ( $self, $name ) {
         push @problems,
           'Emscripten CMake platform module not found (set EMSCRIPTEN_ROOT)';
     }
+    if ( $name eq 'clang-libcxx' && !@problems && !$self->libcxx_usable ) {
+        push @problems,
+'libc++ is not usable with clang++ (Debian: apt install libc++-dev libc++abi-dev)';
+    }
     return @problems;
 }
 
 sub is_toolchain_available ( $self, $name ) {
     return scalar( $self->toolchain_problems($name) ) == 0;
+}
+
+# True when clang++ can compile and link a trivial program against libc++.
+sub libcxx_usable ($self) {
+    return $self->{libcxx_usable} if exists $self->{libcxx_usable};
+
+    make_path( $self->probe_dir );
+    my $source = File::Spec->catfile( $self->probe_dir, 'libcxx.cpp' );
+    my $binary = File::Spec->catfile( $self->probe_dir, 'libcxx.bin' );
+    write_file( $source,
+"#include <vector>\nint main() { std::vector<int> v{1}; return v.empty(); }\n"
+    );
+    my $result =
+      run_command( [ 'clang++', '-stdlib=libc++', $source, '-o', $binary ] );
+    unlink $binary;
+    return $self->{libcxx_usable} = ( $result->{exit_code} == 0 );
 }
 
 # Locates the Emscripten root (the directory holding cmake/Modules/Platform).

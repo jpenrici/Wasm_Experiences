@@ -1,8 +1,7 @@
-# Compares program output across toolchains. Lines starting with the
-# experiment's env_prefix describe the environment and are ignored.
-
 package WasmLab::Compare;
 
+# Compares program output across toolchains. Lines starting with the
+# experiment's env_prefix describe the environment and are ignored.
 use v5.36;
 use Exporter 'import';
 

@@ -1,8 +1,7 @@
-# Minimal static HTTP server (core modules only) to run Emscripten builds in a
-# browser. Serves tools/web/ at "/" and build outputs under "/artifacts/<name>/".
-
 package WasmLab::Server;
 
+# Minimal static HTTP server (core modules only) to run Emscripten builds in a
+# browser. Serves tools/web/ at "/" and build outputs under "/artifacts/<name>/".
 use v5.36;
 use File::Basename qw(basename);
 use File::Spec;

@@ -4,7 +4,6 @@
 //  * deterministic lines, compared across toolchains by "run.pl compare";
 //  * "[env]" lines describing the build environment. They legitimately differ
 //    between native and WebAssembly, so the comparison ignores them.
-
 #include <iostream>
 #include <ranges>
 #include <string>
@@ -71,7 +70,6 @@ int main(int argc, char** argv)
 
     // C++20 ranges: squares of 1..10, keeping the even ones.
     auto even_squares = std::views::iota(1, 11) | std::views::transform([](int value) { return square(value); }) | std::views::filter([](long long value) { return value % 2 == 0; });
-
     std::cout << "even squares of 1..10:";
     for (long long value : even_squares) {
         std::cout << ' ' << value;
@@ -85,6 +83,5 @@ int main(int argc, char** argv)
     std::cout << describe_sum(10, total) << '\n';
 
     print_environment();
-
     return 0;
 }

@@ -1,7 +1,6 @@
-# Executes a built artifact: natively, or through Node for WebAssembly.
-
 package WasmLab::Runner;
 
+# Executes a built artifact: natively, or through Node for WebAssembly.
 use v5.36;
 use File::Basename qw(dirname);
 use WasmLab::Build;

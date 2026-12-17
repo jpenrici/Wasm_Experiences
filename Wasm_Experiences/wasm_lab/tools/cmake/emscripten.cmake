@@ -6,11 +6,9 @@
 #]]
 set(_wasm_lab_platform
     "$ENV{WASM_LAB_EMSCRIPTEN_ROOT}/cmake/Modules/Platform/Emscripten.cmake")
-
 if(NOT EXISTS "${_wasm_lab_platform}")
   message(
     FATAL_ERROR "Emscripten platform module not found: ${_wasm_lab_platform}\n"
                 "Run through ./run.pl, or export WASM_LAB_EMSCRIPTEN_ROOT.")
 endif()
-
 include("${_wasm_lab_platform}")
