@@ -1,6 +1,9 @@
-# Toolchain file: WebAssembly through Emscripten. Delegates to Emscripten's own
-# CMake platform module. run.pl exports its location in WASM_LAB_EMSCRIPTEN_ROOT
-# (an environment variable, so CMake's try_compile sub-projects see it as well).
+#[[
+# Toolchain file: WebAssembly through Emscripten.
+# Delegates to Emscripten's own CMake platform module. run.pl exports its
+# location in WASM_LAB_EMSCRIPTEN_ROOT (an environment variable, so CMake's
+# try_compile sub-projects see it as well).
+#]]
 set(_wasm_lab_platform
     "$ENV{WASM_LAB_EMSCRIPTEN_ROOT}/cmake/Modules/Platform/Emscripten.cmake")
 
