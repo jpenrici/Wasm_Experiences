@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Wasm Lab</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        font-family: system-ui, sans-serif;
+      }
+      body {
+        max-width: 52rem;
+        margin: 2rem auto;
+        padding: 0 1rem;
+      }
+      pre {
+        padding: 1rem;
+        border-radius: 0.5rem;
+        min-height: 4rem;
+        overflow-x: auto;
+        background: color-mix(in srgb, currentColor 8%, transparent);
+      }
+      .err {
+        color: #c0392b;
+      }
+      .meta {
+        opacity: 0.7;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Wasm Lab</h1>
+    <p id="status" class="meta"></p>
+    <ul id="list"></ul>
+    <pre id="output" hidden></pre>
+    <script>
+      "use strict";
+      // Without ?exp=<name> this page lists the experiments; with it, it runs the
+      // Emscripten build of that experiment and shows its stdout/stderr below.
+      const statusElement = document.getElementById("status");
+      const setStatus = (text) => {
+        statusElement.textContent = text;
+      };
+
+      function renderList(experiments) {
+        const list = document.getElementById("list");
+        for (const entry of experiments) {
+          const item = document.createElement("li");
+          if (entry.built) {
+            const link = document.createElement("a");
+            link.href = "?exp=" + encodeURIComponent(entry.name);
+            link.textContent = entry.name;
+            item.append(link);
+          } else {
+            item.append(entry.name + " (not built)");
+          }
+          item.append(" \u2014 " + entry.description);
+          list.append(item);
+        }
+        setStatus(
+          experiments.length
+            ? "Pick an experiment to run it in this browser."
+            : "No Wasm experiments found.",
+        );
+      }
+
+      function runExperiment(entry) {
+        const output = document.getElementById("output");
+        output.hidden = false;
+        setStatus("Running " + entry.name + "...");
+
+        const append = (text, cssClass) => {
+          const line = document.createElement("span");
+          if (cssClass) line.className = cssClass;
+          line.textContent = text + "\n";
+          output.append(line);
+        };
+        // Must exist before the Emscripten script loads: it picks up window.Module.
+        window.Module = {
+          print: (text) => append(text),
+          printErr: (text) => append(text, "err"),
+          onExit: (code) => setStatus(entry.name + " exited with code " + code),
+        };
+
+        const script = document.createElement("script");
+        script.src = entry.script;
+        script.onerror = () => setStatus("Failed to load " + entry.script);
+        document.body.append(script);
+      }
+
+      async function main() {
+        const selected = new URLSearchParams(location.search).get("exp");
+        const response = await fetch("/api/experiments");
+        const experiments = await response.json();
+        if (!selected) {
+          renderList(experiments);
+          return;
+        }
+        const back = document.createElement("p");
+        back.innerHTML = '<a href="/">&larr; all experiments</a>';
+        document.body.insertBefore(back, statusElement);
+
+        const entry = experiments.find(
+          (candidate) => candidate.name === selected,
+        );
+        if (!entry) return setStatus("Unknown experiment: " + selected);
+        if (!entry.built)
+          return setStatus(
+            entry.name +
+              " is not built. Run: ./run.pl build " +
+              entry.name +
+              " -t emscripten",
+          );
+        runExperiment(entry);
+      }
+      main().catch((error) => setStatus("Error: " + error));
+    </script>
+  </body>
+</html>

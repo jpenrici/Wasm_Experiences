@@ -17,5 +17,4 @@ The `run.pl` file is used to compile, execute, and compare the experiments.
 
 For new experiment: create `Directory_Name/Sample_Name/` containing `experiment.conf`, `CMakeLists.txt` (copied from the HelloWorld example), and the source files of new experiment. No other changes are required.
 
-Useful variables: `EMSCRIPTEN_ROOT` (if the root is not detected), `IN_CACHE`.
-
+Useful variables: `EMSCRIPTEN_ROOT` (if the root is not detected).
