@@ -25,7 +25,7 @@ constexpr long long square(long long value)
     return value * value;
 }
 
-std::string describe_sum(int count, long long total)
+auto describe_sum(int count, long long total) -> std::string
 {
 #if defined(__cpp_lib_format)
     return std::format("sum of the first {} squares = {}", count, total);
@@ -34,7 +34,7 @@ std::string describe_sum(int count, long long total)
 #endif
 }
 
-std::string compiler_name()
+auto compiler_name() -> std::string
 {
 #if defined(__EMSCRIPTEN__)
     return "Emscripten " + std::to_string(__EMSCRIPTEN_major__) + '.' + std::to_string(__EMSCRIPTEN_minor__) + '.' + std::to_string(__EMSCRIPTEN_tiny__);
@@ -63,7 +63,7 @@ void print_environment()
 
 } // namespace
 
-int main(int argc, char** argv)
+auto main(int argc, char** argv) -> int
 {
     const std::string_view audience = argc > 1 ? argv[1] : "the Wasm Lab";
     std::cout << "Hello from " << audience << "!\n";

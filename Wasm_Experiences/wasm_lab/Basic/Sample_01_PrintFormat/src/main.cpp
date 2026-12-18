@@ -130,7 +130,7 @@ void show_print_targets()
     std::println(stderr, "this line goes to stderr; the comparison ignores stderr");
 }
 
-std::string standard_library_name()
+auto standard_library_name() -> std::string
 {
 #if defined(_LIBCPP_VERSION)
     return std::format("libc++ {}", _LIBCPP_VERSION);
@@ -150,7 +150,7 @@ void show_environment()
 
 } // namespace
 
-int main()
+auto main() -> int
 {
     show_basics();
     show_alignment();
