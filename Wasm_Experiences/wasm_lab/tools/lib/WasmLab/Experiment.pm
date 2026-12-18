@@ -8,6 +8,9 @@ package WasmLab::Experiment;
 #   description   one-line summary shown by "list"
 #   targets       native, wasm                 (default: both)
 #   skip          toolchains to skip, e.g. "clang"
+#   driver        JS module (relative path) exporting run(module, log); needed by
+#                 EMBIND builds, which have no main(). Run by tools/node/host.mjs
+#                 under Node and by tools/web/index.html in the browser
 #   requires      C++ library features the code needs, e.g. "format, print";
 #                 toolchains that cannot compile them are skipped automatically
 #                 (known features: see WasmLab::Check)
@@ -24,11 +27,11 @@ use WasmLab::Check;
 use WasmLab::Util qw(read_file);
 
 my %KNOWN_KEYS = map { $_ => 1 }
-  qw(name description targets skip requires cxx_standard executable compare env_prefix timeout);
+  qw(name description targets skip requires driver cxx_standard executable compare env_prefix timeout);
 my %KNOWN_TARGETS = ( native => 1, wasm => 1 );
 
 for my $field (
-    qw(name dir relpath description targets skip requires cxx_standard executable env_prefix timeout compare)
+    qw(name dir relpath description targets skip requires driver cxx_standard executable env_prefix timeout compare)
   )
 {
     no strict 'refs';
@@ -77,6 +80,9 @@ sub from_manifest ( $class, $manifest_path, $lab_root ) {
     }
 
     my $directory = dirname($manifest_path);
+    die "$manifest_path: driver '$data{driver}' not found\n"
+      if defined $data{driver}
+      && !-f File::Spec->catfile( $directory, $data{driver} );
     return bless {
         name         => $name,
         dir          => $directory,
@@ -85,6 +91,7 @@ sub from_manifest ( $class, $manifest_path, $lab_root ) {
         targets      => \@targets,
         skip         => [ split_list( $data{skip} ) ],
         requires     => \@requires,
+        driver       => $data{driver},
         cxx_standard => $data{cxx_standard},
         executable   => $data{executable} // $name,
         env_prefix   => $data{env_prefix} // '[env]',
@@ -148,6 +155,13 @@ sub select_experiments ( $class, $all, @selectors ) {
         }
     }
     return @picked;
+}
+
+sub driver_path ($self) {
+    return
+      defined $self->{driver}
+      ? File::Spec->catfile( $self->{dir}, $self->{driver} )
+      : undef;
 }
 
 # Toolchains that make sense for this experiment (by target, minus "skip").

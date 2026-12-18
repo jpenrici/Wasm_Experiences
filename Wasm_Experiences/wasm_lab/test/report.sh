@@ -7,7 +7,7 @@ set -euo pipefail
 
 # Execute as a resource, not directly.
 if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
-    echo "[ERROR] : ${BASH_SOURCE[0]} must be sourced, not executed directly!" >&2
+    echo "[ERROR] : '${BASH_SOURCE[0]}' must be sourced, not executed directly!" >&2
     exit 1
 fi
 
@@ -25,13 +25,21 @@ if [[ ! "$experiment_dir" =~ ^[a-zA-Z0-9_-]+$ ]]; then
     exit 1
 fi
 
+# The run.pl script must be present.
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SCRIPT_PERL="$SCRIPT_DIR/../run.pl"
+if [[ ! -f "$SCRIPT_PERL" ]]; then
+    echo "[ERROR] : Script 'run.pl' not found!" >&2
+    exit 1
+fi
+
 # ----------------------------------------------------------------------- Report
 
 # Output
-report_dir="results"
+report_dir="$SCRIPT_DIR/results"
 mkdir -p "$report_dir"
 
-now=$(date +%Y-%m-%d-%H:%M:%S)
+now=$(date "+%Y-%m-%d %H:%M:%S")
 report_path="${report_dir}/${experiment_dir}_${now}.txt"
 
 LINE=$(printf -- '-%.0s' {1..80})
@@ -41,15 +49,14 @@ LINE=$(printf -- '-%.0s' {1..80})
     echo "$experiment_dir : $now"
     echo ""
     echo "$ perl run.pl build $experiment_dir"
-    perl ../run.pl build "$experiment_dir"
+    perl "$SCRIPT_PERL" build "$experiment_dir"
     echo "$LINE"
     echo "$ perl run.pl compare $experiment_dir"
-    perl ../run.pl compare "$experiment_dir"
+    perl "$SCRIPT_PERL" compare "$experiment_dir"
     echo "$LINE"
     echo "$ perl run.pl run $experiment_dir"
-    perl ../run.pl run "$experiment_dir"
+    perl "$SCRIPT_PERL" run "$experiment_dir"
     echo "$LINE"
-
 } 2>&1 | tee "$report_path"
 
 echo ""

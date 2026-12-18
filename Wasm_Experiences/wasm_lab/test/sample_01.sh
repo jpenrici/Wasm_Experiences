@@ -1,2 +1,2 @@
 #!/usr/bin/env bash
-source "./report.sh" "Sample_01"
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/report.sh" "Sample_01"

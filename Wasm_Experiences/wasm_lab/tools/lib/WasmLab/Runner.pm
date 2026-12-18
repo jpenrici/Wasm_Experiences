@@ -28,7 +28,11 @@ sub run_artifact ( $config, $experiment, $toolchain, %option ) {
         return failure(
 "'node' not found in PATH; cannot run WebAssembly from the command line"
         ) unless defined $node;
-        @command = ( $node, $artifact );
+        my $driver = $experiment->driver_path;
+        @command =
+          defined $driver
+          ? ( $node, $config->node_host, $artifact, $driver )
+          : ( $node, $artifact );
     }
     push @command, @{ $option{arguments} // [] };
 
