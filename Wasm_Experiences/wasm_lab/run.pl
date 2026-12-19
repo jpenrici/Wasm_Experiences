@@ -188,11 +188,15 @@ sub command_run ($config, $option, @selectors) {
             my $result = WasmLab::Runner::run_artifact($config, $experiment, $toolchain);
             print $result->{stdout};
             print STDERR $result->{stderr} if length $result->{stderr};
-            if ($result->{exit_code} == 0) {
-                say_ok(sprintf 'exit 0 (%.2fs)', $result->{seconds});
-            } else {
+            if ($result->{exit_code} != 0) {
                 $failures++;
                 say_fail("exit $result->{exit_code}" . ($result->{timed_out} ? ' (timed out)' : ''));
+            } elsif ($result->{stdout} !~ /\S/) {
+                # Exit 0 with no output usually means nothing ran (missing main() or driver).
+                say_warn(sprintf 'exit 0 (%.2fs) but stdout is empty: the experiment printed nothing',
+                    $result->{seconds});
+            } else {
+                say_ok(sprintf 'exit 0 (%.2fs)', $result->{seconds});
             }
         }
     }
@@ -243,6 +247,13 @@ sub command_compare ($config, $option, @selectors) {
             my $outcome = WasmLab::Compare::compare_outputs(
                 $result{$reference}{stdout}, $result{$toolchain}{stdout}, $experiment->env_prefix,
             );
+            if ($outcome->{equal} && $outcome->{lines} == 0) {
+                # Two empty outputs always "match"; that proves nothing ran.
+                $failures++;
+                say_fail("$reference == $toolchain, but there are 0 comparable lines "
+                    . '(empty output, or only [env] lines)');
+                next;
+            }
             if ($outcome->{equal}) {
                 say_ok("$reference == $toolchain ($outcome->{lines} comparable lines)");
                 next;

@@ -39,8 +39,20 @@ fi
 report_dir="$SCRIPT_DIR/results"
 mkdir -p "$report_dir"
 
+today=$(date "+%Y-%m-%d")
 now=$(date "+%Y-%m-%d %H:%M:%S")
-report_path="${report_dir}/${experiment_dir}_${now}.txt"
+report_path="${report_dir}/${experiment_dir}_${today}.txt"
+
+if [[ -e "$report_path" ]]; then
+    base_path="${report_path%.txt}"
+    counter=1
+
+    while [[ -e "${base_path}_${counter}.txt" ]]; do
+        ((counter++))
+    done
+
+    report_path="${base_path}_${counter}.txt"
+fi
 
 LINE=$(printf -- '-%.0s' {1..80})
 

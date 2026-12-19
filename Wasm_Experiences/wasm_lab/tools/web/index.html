@@ -1,120 +1,205 @@
 <!doctype html>
 <html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Wasm Lab</title>
-    <style>
-      :root {
-        color-scheme: light dark;
-        font-family: system-ui, sans-serif;
-      }
-      body {
-        max-width: 52rem;
-        margin: 2rem auto;
-        padding: 0 1rem;
-      }
-      pre {
-        padding: 1rem;
-        border-radius: 0.5rem;
-        min-height: 4rem;
-        overflow-x: auto;
-        background: color-mix(in srgb, currentColor 8%, transparent);
-      }
-      .err {
-        color: #c0392b;
-      }
-      .meta {
-        opacity: 0.7;
-      }
-    </style>
-  </head>
-  <body>
-    <h1>Wasm Lab</h1>
-    <p id="status" class="meta"></p>
-    <ul id="list"></ul>
-    <pre id="output" hidden></pre>
-    <script>
-      "use strict";
-      // Without ?exp=<name> this page lists the experiments; with it, it runs the
-      // Emscripten build of that experiment and shows its stdout/stderr below.
-      const statusElement = document.getElementById("status");
-      const setStatus = (text) => {
-        statusElement.textContent = text;
-      };
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wasm Lab</title>
+<style>
+  :root { color-scheme: light dark; font-family: system-ui, sans-serif; }
+  body { max-width: 52rem; margin: 2rem auto; padding: 0 1rem; }
+  pre { padding: 1rem; border-radius: .5rem; min-height: 4rem; overflow-x: auto;
+        background: color-mix(in srgb, currentColor 8%, transparent); }
+  .err { color: #c0392b; }
+  .meta { opacity: .7; }
+</style>
+</head>
+<body>
+<h1>Wasm Lab</h1>
+<p id="status" class="meta"></p>
+<ul id="list"></ul>
+<pre id="output" hidden></pre>
+<p id="server-info" class="meta"></p>
+<script>
+"use strict";
+// Without ?exp=<name> this page lists the experiments; with it, it runs the
+// Emscripten build of that experiment and shows its stdout/stderr below.
+const statusElement = document.getElementById("status");
+const setStatus = (text) => { statusElement.textContent = text; };
 
-      function renderList(experiments) {
-        const list = document.getElementById("list");
-        for (const entry of experiments) {
-          const item = document.createElement("li");
-          if (entry.built) {
-            const link = document.createElement("a");
-            link.href = "?exp=" + encodeURIComponent(entry.name);
-            link.textContent = entry.name;
-            item.append(link);
-          } else {
-            item.append(entry.name + " (not built)");
-          }
-          item.append(" \u2014 " + entry.description);
-          list.append(item);
-        }
-        setStatus(
-          experiments.length
-            ? "Pick an experiment to run it in this browser."
-            : "No Wasm experiments found.",
-        );
-      }
+function renderList(experiments) {
+  const list = document.getElementById("list");
+  for (const entry of experiments) {
+    const item = document.createElement("li");
+    if (entry.built) {
+      const link = document.createElement("a");
+      link.href = "?exp=" + encodeURIComponent(entry.name);
+      link.textContent = entry.name;
+      item.append(link);
+    } else {
+      item.append(entry.name + " (not built)");
+    }
+    item.append(" \u2014 " + entry.description);
+    list.append(item);
+  }
+  setStatus(experiments.length ? "Pick an experiment to run it in this browser." : "No Wasm experiments found.");
+}
 
-      function runExperiment(entry) {
-        const output = document.getElementById("output");
-        output.hidden = false;
-        setStatus("Running " + entry.name + "...");
+function createOutput() {
+  const output = document.getElementById("output");
+  output.hidden = false;
+  return (text, cssClass) => {
+    const line = document.createElement("span");
+    if (cssClass) line.className = cssClass;
+    line.textContent = text + "\n";
+    output.append(line);
+  };
+}
 
-        const append = (text, cssClass) => {
-          const line = document.createElement("span");
-          if (cssClass) line.className = cssClass;
-          line.textContent = text + "\n";
-          output.append(line);
-        };
-        // Must exist before the Emscripten script loads: it picks up window.Module.
-        window.Module = {
-          print: (text) => append(text),
-          printErr: (text) => append(text, "err"),
-          onExit: (code) => setStatus(entry.name + " exited with code " + code),
-        };
+function loadScript(source) {
+  return new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    script.src = source;
+    script.onload = resolve;
+    script.onerror = () => reject(new Error("Failed to load " + source));
+    document.body.append(script);
+  });
+}
 
-        const script = document.createElement("script");
-        script.src = entry.script;
-        script.onerror = () => setStatus("Failed to load " + entry.script);
-        document.body.append(script);
-      }
+// Progress reporting: the status line always names the step in progress, so a
+// stalled run shows where it stopped.
+let currentStep = "starting";
+function step(description) {
+  currentStep = description;
+  setStatus(description + "...");
+}
 
-      async function main() {
-        const selected = new URLSearchParams(location.search).get("exp");
-        const response = await fetch("/api/experiments");
-        const experiments = await response.json();
-        if (!selected) {
-          renderList(experiments);
-          return;
-        }
-        const back = document.createElement("p");
-        back.innerHTML = '<a href="/">&larr; all experiments</a>';
-        document.body.insertBefore(back, statusElement);
+function startWatchdog(entry, state) {
+  setTimeout(() => {
+    if (!state.done) {
+      setStatus(entry.name + " is still at: " + currentStep +
+        ". Open the browser console (F12) and the Network tab.");
+    }
+  }, 15000);
+}
 
-        const entry = experiments.find(
-          (candidate) => candidate.name === selected,
-        );
-        if (!entry) return setStatus("Unknown experiment: " + selected);
-        if (!entry.built)
-          return setStatus(
-            entry.name +
-              " is not built. Run: ./run.pl build " +
-              entry.name +
-              " -t emscripten",
-          );
-        runExperiment(entry);
-      }
-      main().catch((error) => setStatus("Error: " + error));
-    </script>
-  </body>
+// Errors that never reach the experiment code (rejected promises, script errors).
+function showGlobalErrors(append) {
+  window.addEventListener("error", (event) => append("[page error] " + event.message, "err"));
+  window.addEventListener("unhandledrejection", (event) =>
+    append("[page rejection] " + ((event.reason && event.reason.stack) || event.reason), "err"));
+}
+
+// Plain builds (e.g. HelloWorld): the script runs main() and prints via Module.
+function runPlain(entry, append, state) {
+  // Must exist before the Emscripten script loads: it picks up window.Module.
+  window.Module = {
+    print: (text) => append(text),
+    printErr: (text) => append(text, "err"),
+    onExit: (code) => {
+      state.done = true;
+      setStatus(entry.name + " exited with code " + code);
+    },
+  };
+  step("Loading " + entry.script);
+  loadScript(entry.script).then(() => {
+    // A library-style (embind) build only defines a factory: it prints nothing
+    // by itself, so without a driver there is nothing to wait for.
+    if (typeof createModule === "function") {
+      state.done = true;
+      setStatus(entry.name + " is a library-style (embind) module, but the server sent no driver for it. " +
+        "Restart ./run.pl serve and check that tools/lib/WasmLab/Server.pm is up to date.");
+    } else {
+      step("Running " + entry.name);
+    }
+  }).catch((error) => {
+    state.done = true;
+    setStatus(String(error));
+  });
+}
+
+// Driven builds (embind): the script defines the createModule factory and a JS
+// driver module exercises the instantiated module.
+async function runDriven(entry, append, state) {
+  step("Loading " + entry.script);
+  await loadScript(entry.script);
+  step("Loading the driver " + entry.driver);
+  const driver = await import(entry.driver);
+  step("Instantiating the module");
+  const module = await createModule({
+    print: (text) => append(text),
+    printErr: (text) => append(text, "err"),
+  });
+  step("Running the driver");
+  await driver.run(module, (text) => append(text));
+  state.done = true;
+  setStatus(entry.name + " finished");
+}
+
+function runExperiment(entry) {
+  const append = createOutput();
+  const state = { done: false };
+  showGlobalErrors(append);
+  startWatchdog(entry, state);
+  if (!entry.driver) {
+    runPlain(entry, append, state);
+    return;
+  }
+  runDriven(entry, append, state).catch((error) => {
+    state.done = true;
+    append(String((error && error.stack) || error), "err");
+    setStatus(entry.name + " failed at: " + currentStep);
+  });
+}
+
+// The server loads its Perl code at start-up, so it may run code older than the
+// files on disk. /api/status lists the files that changed since it started; a
+// server too old to have that endpoint is reported as outdated as well.
+async function checkServer() {
+  let status = null;
+  try {
+    const response = await fetch("/api/status");
+    if (response.ok) status = await response.json();
+  } catch (error) {
+    // No status: treated as an old server below.
+  }
+  const warn = (text) => {
+    const note = document.createElement("p");
+    note.className = "err";
+    note.textContent = text;
+    document.body.insertBefore(note, statusElement);
+  };
+  if (!status) {
+    warn("Warning: this server is outdated (it has no /api/status endpoint). " +
+      "Stop it (Ctrl+C) and run ./run.pl serve again.");
+    return;
+  }
+  if (status.stale_files.length) {
+    warn("Warning: the server is running older code than the files on disk (" +
+      status.stale_files.join(", ") + "). Stop it (Ctrl+C) and run ./run.pl serve again.");
+  }
+  document.getElementById("server-info").textContent =
+    "Server started at " + new Date(status.started_at * 1000).toLocaleTimeString() + ".";
+}
+
+async function main() {
+  const selected = new URLSearchParams(location.search).get("exp");
+  const response = await fetch("/api/experiments");
+  const experiments = await response.json();
+  await checkServer();
+  if (!selected) {
+    renderList(experiments);
+    return;
+  }
+  const back = document.createElement("p");
+  back.innerHTML = '<a href="/">&larr; all experiments</a>';
+  document.body.insertBefore(back, statusElement);
+
+  const entry = experiments.find((candidate) => candidate.name === selected);
+  if (!entry) return setStatus("Unknown experiment: " + selected);
+  if (!entry.built) return setStatus(entry.name + " is not built. Run: ./run.pl build " + entry.name + " -t emscripten");
+  runExperiment(entry);
+}
+main().catch((error) => setStatus("Error: " + error));
+</script>
+</body>
 </html>

@@ -30,6 +30,42 @@ my %REASONS = (
     405 => 'Method Not Allowed'
 );
 
+# The server loads its Perl code once, at start-up. To notice that the files on
+# disk changed afterwards (e.g. the lab was updated while "serve" kept running),
+# it remembers a signature (mtime:size) of every file it has loaded.
+my %START_SIGNATURE;
+my $STARTED_AT;
+
+sub watched_files ($config) {
+    my $module_dir = File::Spec->catdir( $config->tools_dir, 'lib', 'WasmLab' );
+    opendir( my $handle, $module_dir ) or return ();
+    my @modules = map { File::Spec->catfile( $module_dir, $_ ) }
+      grep { /\.pm$/ } readdir $handle;
+    closedir $handle;
+    return ( File::Spec->catfile( $config->root, 'run.pl' ), sort @modules );
+}
+
+sub file_signature ($path) {
+    my @info = stat $path;
+    return @info ? "$info[9]:$info[7]" : 'missing';
+}
+
+sub snapshot_signatures ($config) {
+    return map { $_ => file_signature($_) } watched_files($config);
+}
+
+# Watched files (relative to the lab root) that differ from the start-up snapshot.
+# Signatures are compared for inequality, so an older file restored over a newer
+# one (as "tar x" does) is detected as well.
+sub changed_files ($config) {
+    my %now     = snapshot_signatures($config);
+    my %paths   = ( %START_SIGNATURE, %now );
+    my @changed = grep {
+        ( $START_SIGNATURE{$_} // 'missing' ) ne ( $now{$_} // 'missing' )
+    } sort keys %paths;
+    return map { File::Spec->abs2rel( $_, $config->root ) } @changed;
+}
+
 sub list_wasm_experiments ($config) {
     my @entries;
     for my $experiment ( WasmLab::Experiment->discover( $config->root ) ) {
@@ -45,6 +81,11 @@ sub list_wasm_experiments ($config) {
             script      => '/artifacts/'
               . $experiment->name . '/'
               . basename($artifact),
+            driver => (
+                defined $experiment->driver
+                ? '/driver/' . $experiment->name
+                : undef
+            ),
           };
     }
     return @entries;
@@ -96,11 +137,29 @@ sub handle_client ( $config, $client ) {
             $head_only );
     }
 
+    if ( $path eq '/api/status' ) {
+        my $status = {
+            started_at  => $STARTED_AT + 0,
+            stale_files => [ changed_files($config) ]
+        };
+        my $json = JSON::PP->new->canonical->pretty->utf8->encode($status);
+        return send_response( $client, 200, $MIME_TYPES{json}, $json,
+            $head_only );
+    }
+
     my $file;
     if ( $path =~ m{^/artifacts/([^/]+)/([^/]+)$} ) {
         $file =
           File::Spec->catfile( $config->build_root, 'emscripten', $1, 'bin',
             $2 );
+    }
+    elsif ( $path =~ m{^/driver/([^/]+)$} ) {
+        my $name = $1;
+        my ($experiment) = grep { $_->name eq $name }
+          WasmLab::Experiment->discover( $config->root );
+        $file = defined $experiment ? $experiment->driver_path : undef;
+        return send_response( $client, 404, 'text/plain', "Not Found\n" )
+          unless defined $file;
     }
     else {
         $path = '/index.html' if $path eq '/';
@@ -130,13 +189,26 @@ sub serve ( $config, %option ) {
         say_warn(
             'no Emscripten build found yet; run: ./run.pl build -t emscripten');
     }
+    %START_SIGNATURE = snapshot_signatures($config);
+    $STARTED_AT      = time;
     say_ok("serving on http://$host:$port/  (Ctrl+C to stop)");
 
     $SIG{CHLD} = 'IGNORE';    # reap children automatically
     $SIG{PIPE} = 'IGNORE';
+    my $warned = '';
     while (1) {
         my $client = $listener->accept or next;
-        my $pid    = fork();
+
+  # Warn (once per change) when the code on disk is newer than the code running.
+        my @changed = changed_files($config);
+        if ( join( '|', @changed ) ne $warned ) {
+            $warned = join '|', @changed;
+            say_warn( 'files changed since the server started: '
+                  . join( ', ', @changed )
+                  . '; stop it (Ctrl+C) and run ./run.pl serve again' )
+              if @changed;
+        }
+        my $pid = fork();
         if ( !defined $pid ) {
             close $client;
             next;
