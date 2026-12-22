@@ -15,13 +15,19 @@ set(WASM_LAB_TOOLCHAIN
     CACHE STRING "Toolchain id passed by run.pl")
 
 #[[
-# wasm_lab_add_experiment(<name> SOURCES <files...> [LIBRARIES <libs...>] [DEFINITIONS <defs...>] [EMBIND])
-#   EMBIND: library-style Emscripten module. Links embind and exports a JS factory
-#   (createModule) instead of running main(); a JS driver instantiates it.
+# wasm_lab_add_experiment(<name> SOURCES <files...> [LIBRARIES <libs...>] [DEFINITIONS <defs...>]
+#                         [MODULE | EMBIND] [RUNTIME_METHODS <names...>])
+#   MODULE: library-style Emscripten module. Exports a JS factory (createModule)
+#           instead of running main(); a JS driver instantiates it.
+#   EMBIND: MODULE plus the embind library.
+#   RUNTIME_METHODS: JS runtime helpers to export (e.g. HEAPU8), for MODULE/EMBIND.
 #]]
 function(wasm_lab_add_experiment name)
-  cmake_parse_arguments(PARSE_ARGV 1 ARG "EMBIND" ""
-                        "SOURCES;LIBRARIES;DEFINITIONS")
+  cmake_parse_arguments(PARSE_ARGV 1 ARG "EMBIND;MODULE" ""
+                        "SOURCES;LIBRARIES;DEFINITIONS;RUNTIME_METHODS")
+  if(ARG_EMBIND)
+    set(ARG_MODULE ON)
+  endif()
   if(NOT ARG_SOURCES)
     message(FATAL_ERROR "wasm_lab_add_experiment(${name}): SOURCES is required")
   endif()
@@ -46,17 +52,24 @@ function(wasm_lab_add_experiment name)
     # One output (.js + .wasm) that runs in the browser and in Node.
     target_link_options(${name} PRIVATE -sENVIRONMENT=web,node
                         -sALLOW_MEMORY_GROWTH=1)
-    if(ARG_EMBIND)
+    if(ARG_MODULE)
       # The runtime must stay alive after instantiation, so no EXIT_RUNTIME.
-      target_link_libraries(${name} PRIVATE embind)
       target_link_options(${name} PRIVATE -sMODULARIZE=1
                           -sEXPORT_NAME=createModule)
+      if(ARG_EMBIND)
+        target_link_libraries(${name} PRIVATE embind)
+      endif()
+      if(ARG_RUNTIME_METHODS)
+        list(JOIN ARG_RUNTIME_METHODS "," _wasm_lab_methods)
+        target_link_options(${name} PRIVATE
+                            "-sEXPORTED_RUNTIME_METHODS=${_wasm_lab_methods}")
+      endif()
     else()
       # Flush stdio and fire Module.onExit when main returns.
       target_link_options(${name} PRIVATE -sEXIT_RUNTIME=1)
     endif()
-  elseif(ARG_EMBIND)
-    message(FATAL_ERROR "EMBIND needs the Emscripten toolchain")
+  elseif(ARG_MODULE)
+    message(FATAL_ERROR "MODULE/EMBIND need the Emscripten toolchain")
   endif()
 
   message(
