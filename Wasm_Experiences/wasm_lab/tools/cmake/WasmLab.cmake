@@ -16,14 +16,16 @@ set(WASM_LAB_TOOLCHAIN
 
 #[[
 # wasm_lab_add_experiment(<name> SOURCES <files...> [LIBRARIES <libs...>] [DEFINITIONS <defs...>]
-#                         [MODULE | EMBIND] [RUNTIME_METHODS <names...>])
+#                         [MODULE | EMBIND] [RUNTIME_METHODS <names...>] [EXCEPTIONS])
 #   MODULE: library-style Emscripten module. Exports a JS factory (createModule)
 #           instead of running main(); a JS driver instantiates it.
 #   EMBIND: MODULE plus the embind library.
 #   RUNTIME_METHODS: JS runtime helpers to export (e.g. HEAPU8), for MODULE/EMBIND.
+#   EXCEPTIONS: C++ exceptions under Emscripten (-fwasm-exceptions). Emscripten
+#           disables them by default and a throw aborts; native toolchains are unaffected.
 #]]
 function(wasm_lab_add_experiment name)
-  cmake_parse_arguments(PARSE_ARGV 1 ARG "EMBIND;MODULE" ""
+  cmake_parse_arguments(PARSE_ARGV 1 ARG "EMBIND;MODULE;EXCEPTIONS" ""
                         "SOURCES;LIBRARIES;DEFINITIONS;RUNTIME_METHODS")
   if(ARG_EMBIND)
     set(ARG_MODULE ON)
@@ -52,6 +54,12 @@ function(wasm_lab_add_experiment name)
     # One output (.js + .wasm) that runs in the browser and in Node.
     target_link_options(${name} PRIVATE -sENVIRONMENT=web,node
                         -sALLOW_MEMORY_GROWTH=1)
+    if(ARG_EXCEPTIONS)
+      # Needed at compile time and at link time (the link picks matching system
+      # libraries).
+      target_compile_options(${name} PRIVATE -fwasm-exceptions)
+      target_link_options(${name} PRIVATE -fwasm-exceptions)
+    endif()
     if(ARG_MODULE)
       # The runtime must stay alive after instantiation, so no EXIT_RUNTIME.
       target_link_options(${name} PRIVATE -sMODULARIZE=1

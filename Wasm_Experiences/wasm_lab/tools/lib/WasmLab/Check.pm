@@ -19,6 +19,9 @@ use WasmLab::Util qw(
 # feature-test macro is not defined (code guarded by #if takes its fallback).
 my @FEATURE_ORDER = qw(format print ranges expected generator);
 
+# Bump when a probe snippet changes: cached results from older snippets are ignored.
+my $PROBE_REVISION = 2;
+
 my %MACRO = (
     format    => '__cpp_lib_format',
     print     => '__cpp_lib_print',
@@ -58,7 +61,9 @@ $SNIPPET{expected} = <<'CPP';
 #include <expected>
 int main() {
     std::expected<int, int> result{1};
-    return result.value_or(0) == 0;
+    // and_then is one of the C++23 monadic operations (libstdc++ 13+, libc++ 17+).
+    auto chained = result.and_then([](int value) { return std::expected<int, int>{value + 1}; });
+    return chained.value_or(0) == 0;
 }
 CPP
 $SNIPPET{generator} = <<'CPP';
@@ -215,7 +220,8 @@ sub feature_status ( $config, $toolchain, $feature, %option ) {
     my $cache = load_cache($config);
 
 # The library is part of the key: reinstalling libc++ must invalidate the results.
-    my $key = join '|', $toolchain, $config->cxx_standard,
+    my $key = join '|', "probe-r$PROBE_REVISION", $toolchain,
+      $config->cxx_standard,
       toolchain_version_line( $config, $toolchain ),
       standard_library_label( standard_library( $config, $toolchain ) );
     my $entry = $cache->{$key} //= {};
